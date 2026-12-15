@@ -45,13 +45,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          git archive --format=zip --prefix=StrawFocus/ HEAD > StrawFocus-v0.3.0.zip
-          if gh release view v0.3.0 >/dev/null 2>&1; then
-            gh release upload v0.3.0 StrawFocus.ipa --clobber
+          git archive --format=zip --prefix=StrawFocus/ HEAD > StrawFocus-v0.4.0.zip
+          if gh release view v0.4.0 >/dev/null 2>&1; then
+            gh release upload v0.4.0 StrawFocus.ipa --clobber
           else
-            gh release create v0.3.0 StrawFocus.ipa StrawFocus-v0.3.0.zip --target "$GITHUB_SHA" --title "StrawFocus v0.3.0" --notes "Unsigned arm64 device IPA for SideStore signing. Core tests and simulator/device builds passed. Physical iPhone and Shortcut integration not yet validated." --prerelease
+            gh release create v0.4.0 StrawFocus.ipa StrawFocus-v0.4.0.zip --target "$GITHUB_SHA" --title "StrawFocus v0.4.0" --notes "Unsigned arm64 device IPA for SideStore signing. Core tests and simulator/device builds passed. Physical iPhone and Shortcut integration not yet validated." --prerelease
           fi
-          gh release view v0.3.0 --json assets --jq '.assets[] | select(.name=="StrawFocus.ipa") | .url' | grep -q '^https://'
+          gh release view v0.4.0 --json assets --jq '.assets[] | select(.name=="StrawFocus.ipa") | .url' | grep -q '^https://'
       - uses: actions/checkout@v4
         with:
           ref: sidestore
@@ -60,19 +60,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view v0.3.0 --json publishedAt,assets > release.json
+          gh release view v0.4.0 --json publishedAt,assets > release.json
           python3 - <<'PY'
           import datetime, json, pathlib, plistlib, struct, zlib, zipfile
           ipa = pathlib.Path("StrawFocus.ipa")
           with zipfile.ZipFile(ipa) as z:
               info = plistlib.loads(z.read("Payload/StrawFocus.app/Info.plist"))
           assert info["CFBundleSupportedPlatforms"] == ["iPhoneOS"]
-          assert info["CFBundleShortVersionString"] == "0.3.0"
+          assert info["CFBundleShortVersionString"] == "0.4.0"
           release = json.loads(pathlib.Path("release.json").read_text())
           asset = next(a for a in release["assets"] if a["name"] == "StrawFocus.ipa")
           assert asset["size"] == ipa.stat().st_size
           date = release["publishedAt"][:10]
-          url = "https://github.com/xuczxc100/StrawFocus/releases/download/v0.3.0/StrawFocus.ipa"
+          url = "https://github.com/xuczxc100/StrawFocus/releases/download/v0.4.0/StrawFocus.ipa"
           root = "https://raw.githubusercontent.com/xuczxc100/StrawFocus/sidestore/"
           # Simple PNG catalog icon, not an embedded iOS app icon.
           n = 256
@@ -85,7 +85,7 @@ jobs:
           def chunk(t, d):
               return struct.pack(">I",len(d))+t+d+struct.pack(">I",zlib.crc32(t+d)&0xffffffff)
           pathlib.Path("feed/icon.png").write_bytes(b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",n,n,8,2,0,0,0))+chunk(b"IDAT",zlib.compress(rows))+chunk(b"IEND",b""))
-          version = {"version":info["CFBundleShortVersionString"],"date":date,"downloadURL":url,"size":ipa.stat().st_size,"minOSVersion":info["MinimumOSVersion"],"localizedDescription":"Automatic App Shortcuts registration and foreground native Focus Filter sync. Manual system setup still required."}
+          version = {"version":info["CFBundleShortVersionString"],"date":date,"downloadURL":url,"size":ipa.stat().st_size,"minOSVersion":info["MinimumOSVersion"],"localizedDescription":"Unified app/native/schedule Focus bridge. Manual initial Shortcut and automation setup required."}
           app = {"name":"StrawFocus","bundleIdentifier":info["CFBundleIdentifier"],"developerName":"StrawCoding","subtitle":"智慧專注模式排程","localizedDescription":"管理專注模式排程、優先權、手動覆寫與預設備援。需搭配 Apple 捷徑。","iconURL":root+"icon.png","tintColor":"89ADFF","versions":[version],"version":version["version"],"versionDate":date,"downloadURL":url,"size":version["size"]}
           previous = json.loads(pathlib.Path("feed/source.json").read_text())
           for entry in previous.get("apps", []):
@@ -99,6 +99,6 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add source.json icon.png
           if ! git diff --cached --quiet; then
-            git commit -m "Update SideStore feed for v0.3.0"
+            git commit -m "Update SideStore feed for v0.4.0"
             git push origin HEAD:sidestore
           fi

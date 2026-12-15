@@ -14,8 +14,8 @@ struct Dashboard: View {
     @State private var liveFilterLabel: String?
     @State private var filterCheckedAt: Date?
     @State private var filterReadFailed = false
-    @AppStorage("StrawFocus.syncShortcut") private var syncShortcut = "StrawFocus Sync"
-    @AppStorage("StrawFocus.applyShortcut") private var applyShortcut = "StrawFocus Apply"
+    @AppStorage("StrawFocus.bridgeShortcut") private var bridgeShortcut = "StrawFocus Bridge"
+    @State private var foregroundTarget: String?
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     private var modes: [String] { Array(Set(config.rules.map(\.mode) + ["個人", "勿擾", "睡眠", "學校"])).sorted() }
@@ -46,15 +46,15 @@ struct Dashboard: View {
                             }.frame(maxWidth: .infinity).padding(26).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 28))
                         }
                         HStack {
-                            Button { runShortcut(syncShortcut) } label: { Label("同步原生狀態", systemImage: "arrow.clockwise") }.buttonStyle(.bordered)
-                            Button { runShortcut(applyShortcut) } label: { Label("套用排程", systemImage: "arrow.triangle.2.circlepath") }.buttonStyle(.borderedProminent)
+                            Button { runBridge(.observe) } label: { Label("同步原生狀態", systemImage: "arrow.clockwise") }.buttonStyle(.bordered)
+                            Button { runBridge(.app) } label: { Label("套用排程", systemImage: "arrow.triangle.2.circlepath") }.buttonStyle(.borderedProminent)
                         }
                         Text("快速覆寫").font(.title3.bold())
                         Picker("模式", selection: $selectedMode) { ForEach(modes, id: \.self) { Text($0).tag($0) } }.pickerStyle(.menu)
                         Picker("有效期間", selection: $duration) { Text("15 分鐘").tag(15); Text("1 小時").tag(60); Text("2 小時").tag(120) }.pickerStyle(.segmented)
-                        Button { config.override = Override(mode: selectedMode, until: .now.addingTimeInterval(Double(duration * 60))); persist(); runShortcut(applyShortcut) } label: { Label("啟用手動覆寫", systemImage: "bolt.fill").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent)
-                        Button("恢復自動排程") { config.override = nil; persist(); runShortcut(applyShortcut) }.buttonStyle(.bordered)
-                        Text("系統切換需由捷徑的「設定專注模式」動作執行。").font(.footnote).foregroundStyle(.secondary)
+                        Button { config.override = Override(mode: selectedMode, until: .now.addingTimeInterval(Double(duration * 60))); persist(); runBridge(.app) } label: { Label("啟用手動覆寫", systemImage: "bolt.fill").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent)
+                        Button("恢復自動排程") { config.override = nil; persist(); runBridge(.app) }.buttonStyle(.bordered)
+                        Text("App、原生模式與時間事件共用同一橋接捷徑。").font(.footnote).foregroundStyle(.secondary)
                     }.padding()
                 }.navigationTitle("StrawFocus")
             }.tabItem { Label("首頁", systemImage: "house") }
@@ -80,18 +80,31 @@ struct Dashboard: View {
                         Text("前景每 5 秒讀取系統目前的 StrawFocus 過濾器，回到 App 時立即更新。背景完整狀態仍使用個人自動化。")
                         Button("立即重新讀取") { Task { await refreshFilter() } }
                     }
-                    Section("Apple 捷徑") {
-                        Text("安裝後 Calculate Focus、Read Focus Filter 會自動出現在 App 捷徑；Report Native Focus、Reconcile Focus 可在捷徑動作列表選取。")
-                        if let create = URL(string: "shortcuts://create-shortcut") { Link("開啟新增捷徑畫面", destination: create) }
-                        Text("iOS 不允許 App 靜默新增或修改完整捷徑與個人自動化。")
-                        TextField("同步捷徑名稱", text: $syncShortcut)
-                        TextField("套用捷徑名稱", text: $applyShortcut)
-                        Text("同步：取得目前專注模式 → Report Native Focus。沒有模式時傳 __OFF__。")
-                        Text("套用：取得目前專注模式 → Reconcile Focus → 依回傳值設定模式；__NO_CHANGE__ 不操作。重新取得並回報實際狀態。")
-                        Text("各模式啟用／關閉事件只執行同步捷徑；時間排程執行套用捷徑，避免回授循環。")
+                    Section("單一橋接捷徑") {
+                        TextField("捷徑名稱", text: $bridgeShortcut)
+                        Text("建立一個 StrawFocus Bridge：接收捷徑輸入 → 取得目前專注模式名稱（無值傳 __OFF__）→ Handle Focus Bridge Event → 設定目標模式 → 重新取得並 Report Native Focus。__NO_CHANGE__ 不切換。")
+                        LabeledContent("App 切換", value: "app · 自動呼叫")
+                        LabeledContent("原生模式開啟／關閉", value: "native")
+                        LabeledContent("排程時間到", value: "schedule")
+                        LabeledContent("只讀同步", value: "observe")
+                        Text("原生開啟尊重手動選擇；關閉時恢復排程或預設模式。原生事件先短暫等待再讀取，避免切換中間狀態。")
+                        Text("每個原生模式的開／關事件設定立即執行，輸入 native；每個下列時間設定立即執行，輸入 schedule。")
+                        if let create = URL(string: "shortcuts://create-shortcut") { Link("建立橋接捷徑", destination: create) }
                         if let url = URL(string: "shortcuts://") { Link("開啟捷徑", destination: url) }
                     }
-                    Section("版本") { LabeledContent("StrawFocus", value: "0.3.0"); Text("規則儲存在本機，不需伺服器。") }
+                    Section("所需時間觸發器") {
+                        let boundaries = BridgeSchedule.boundaries(config)
+                        if boundaries.isEmpty { Text("沒有固定時間觸發器") }
+                        ForEach(boundaries) { boundary in
+                            LabeledContent(clock(boundary.minute), value: boundary.days.sorted().map { Calendar.current.shortWeekdaySymbols[$0 - 1] }.joined(separator: "、"))
+                        }
+                        Text("修改排程後需同步更新 iOS 的個人自動化。App 在持續前景時亦會偵測排程目標變化；背景由系統自動化負責。")
+                        if let expiry = config.override?.until, expiry > .now {
+                            LabeledContent("覆寫到期", value: expiry.formatted(date: .abbreviated, time: .shortened))
+                            Text("覆寫到期須配置對應觸發或於前景執行；亦可讓 Set Focus 使用指定結束時間。")
+                        }
+                    }
+                    Section("版本") { LabeledContent("StrawFocus", value: "0.4.0"); Text("規則儲存在本機，不需伺服器。") }
                 }.navigationTitle("自動化")
             }.tabItem { Label("自動化", systemImage: "bolt") }
         }.sheet(item: $editing) { rule in
@@ -101,7 +114,13 @@ struct Dashboard: View {
         }.onChange(of: scenePhase) { _, phase in if phase == .active { config = ConfigStore.load() } }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
+            foregroundTarget = FocusWire.encode(FocusEngine.resolve(config).mode)
             while !Task.isCancelled {
+                let target = FocusWire.encode(FocusEngine.resolve(config).mode)
+                if let previous = foregroundTarget, previous != target {
+                    foregroundTarget = target
+                    runBridge(.schedule)
+                }
                 await refreshFilter()
                 do { try await Task.sleep(for: .seconds(5)) } catch { return }
             }
@@ -126,12 +145,21 @@ struct Dashboard: View {
             filterCheckedAt = nil
         }
     }
-    private func runShortcut(_ name: String) {
+    private func runBridge(_ trigger: BridgeTrigger) {
         var components = URLComponents(string: "shortcuts://run-shortcut")
-        components?.queryItems = [URLQueryItem(name: "name", value: name)]
+        components?.queryItems = [
+            URLQueryItem(name: "name", value: bridgeShortcut),
+            URLQueryItem(name: "input", value: "text"),
+            URLQueryItem(name: "text", value: trigger.rawValue)
+        ]
         if let url = components?.url { openURL(url) }
     }
-    private func persist() { do { try ConfigStore.save(config) } catch { self.error = error.localizedDescription } }
+    private func persist() {
+        do {
+            try ConfigStore.save(config)
+            foregroundTarget = FocusWire.encode(FocusEngine.resolve(config).mode)
+        } catch { self.error = error.localizedDescription }
+    }
     private func clock(_ m: Int) -> String { String(format: "%02d:%02d", m / 60, m % 60) }
 }
 struct RuleEditor: View {
@@ -183,6 +211,9 @@ struct NativeStatusCard: View {
             } else {
                 Text("尚未同步").font(.title2.bold())
                 Text("請先設定並執行同步捷徑").font(.caption).foregroundStyle(.secondary)
+            }
+            if let trigger = state.lastTrigger {
+                Text("最後橋接事件：\(trigger.rawValue)").font(.caption).foregroundStyle(.secondary)
             }
             if let pending = state.pending {
                 Text(now.timeIntervalSince(pending.requestedAt) >= 30 ? "未確認切換：請檢查捷徑後重試" : "等待系統回報切換結果").font(.caption).foregroundStyle(.orange)

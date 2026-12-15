@@ -28,6 +28,17 @@ struct ReconcileFocusIntent: AppIntent {
         .result(value: try await NativeSyncBridge.shared.reconcile(mode))
     }
 }
+struct HandleFocusBridgeIntent: AppIntent {
+    static let title: LocalizedStringResource = "Handle Focus Bridge Event"
+    static let description = IntentDescription("Pass trigger app, native, schedule or observe and the actual Focus name (__OFF__ if none). Returns target name, __OFF__, or __NO_CHANGE__. Apply only a real target, then report the actual state.")
+    static let openAppWhenRun = false
+    @Parameter(title: "Trigger") var trigger: String
+    @Parameter(title: "Actual Focus Name") var mode: String
+    func perform() async throws -> some IntentResult & ReturnsValue<String> {
+        guard let event = BridgeTrigger(rawValue: trigger.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) else { throw SyncError.invalidTrigger }
+        return .result(value: try await NativeSyncBridge.shared.handle(event, value: mode))
+    }
+}
 struct StrawFocusShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: CalculateFocusIntent(), phrases: ["Calculate focus with \(.applicationName)"], shortTitle: "Calculate Focus", systemImageName: "moon.fill")

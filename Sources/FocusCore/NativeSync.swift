@@ -15,7 +15,16 @@ public enum FocusWire {
 }
 public enum SyncError: LocalizedError, Sendable {
     case invalidMode
-    public var errorDescription: String? { "Use the actual Focus name, or __OFF__ if no Focus is active." }
+    case invalidTrigger
+    public var errorDescription: String? {
+        switch self {
+        case .invalidMode: return "Use the actual Focus name, or __OFF__ if no Focus is active."
+        case .invalidTrigger: return "Use app, native, schedule, or observe."
+        }
+    }
+}
+public enum BridgeTrigger: String, Codable, CaseIterable, Sendable {
+    case app, native, schedule, observe
 }
 public struct NativeObservation: Codable, Equatable, Sendable {
     public var mode: String?
@@ -33,6 +42,8 @@ public struct SyncState: Codable, Equatable, Sendable {
     public var observation: NativeObservation?
     public var pending: PendingFocus?
     public var lastConfirmedAt: Date?
+    public var lastTrigger: BridgeTrigger?
+    public var lastEventAt: Date?
     public init() {}
     public mutating func report(_ mode: String?, at now: Date) {
         if let previous = observation, previous.observedAt > now { return }
@@ -40,6 +51,28 @@ public struct SyncState: Codable, Equatable, Sendable {
         if let request = pending, now >= request.requestedAt, request.mode == mode {
             lastConfirmedAt = now
             pending = nil
+        }
+    }
+    // Native ON is an external choice; native OFF can restore the active schedule.
+    // Never write in response to a transition while our own request is outstanding.
+    public mutating func handle(_ trigger: BridgeTrigger, actual: String?, desired: String?, at now: Date) -> String {
+        if let event = lastEventAt, event > now { return FocusWire.noChange }
+        lastTrigger = trigger
+        lastEventAt = now
+        switch trigger {
+        case .observe:
+            report(actual, at: now)
+            return FocusWire.noChange
+        case .native:
+            let wasPending = pending.map { now.timeIntervalSince($0.requestedAt) >= 0 && now.timeIntervalSince($0.requestedAt) < 30 } ?? false
+            let justConfirmed = lastConfirmedAt.map { now.timeIntervalSince($0) >= 0 && now.timeIntervalSince($0) < 5 } ?? false
+            report(actual, at: now)
+            guard actual == nil, !wasPending, !justConfirmed else { return FocusWire.noChange }
+            return reconcile(actual: actual, desired: desired, at: now)
+        case .app, .schedule:
+            // A genuinely new explicit target supersedes an outstanding request.
+            if let request = pending, request.mode != desired { pending = nil }
+            return reconcile(actual: actual, desired: desired, at: now)
         }
     }
     public mutating func reconcile(actual: String?, desired: String?, at now: Date, cooldown: TimeInterval = 30) -> String {
@@ -68,6 +101,14 @@ public actor NativeSyncBridge {
         var state = NativeSyncStore.load()
         state.report(try FocusWire.decode(value), at: now)
         try NativeSyncStore.save(state)
+    }
+    public func handle(_ trigger: BridgeTrigger, value: String, now: Date = .now) throws -> String {
+        var state = NativeSyncStore.load()
+        let actual = try FocusWire.decode(value)
+        let desired = FocusEngine.resolve(ConfigStore.load(), at: now).mode
+        let result = state.handle(trigger, actual: actual, desired: desired, at: now)
+        try NativeSyncStore.save(state)
+        return result
     }
     public func reconcile(_ value: String, now: Date = .now) throws -> String {
         var state = NativeSyncStore.load()

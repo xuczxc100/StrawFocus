@@ -1,3 +1,9 @@
+# 0.4.0
+
+- Unified bridge event routing for app, native and schedule triggers, plus read-only observe.
+- Native off restores active target with transition suppression; external native on is respected.
+- Schedule boundary weekday plan, foreground target change detection, migration-safe state and tests.
+
 # 0.3.0
 
 - Automatic App Shortcut registration for reading the current configured Focus Filter.
