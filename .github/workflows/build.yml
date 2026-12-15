@@ -16,10 +16,19 @@ jobs:
       - run: brew install xcodegen
       - run: xcodegen generate
       - run: xcodebuild -project StrawFocus.xcodeproj -scheme StrawFocus -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO -derivedDataPath build build
+      - run: xcodebuild -project StrawFocus.xcodeproj -scheme StrawFocus -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO -derivedDataPath device-build build
+      - name: Package unsigned device IPA
+        run: |
+          mkdir -p Payload
+          cp -R device-build/Build/Products/Release-iphoneos/StrawFocus.app Payload/
+          /usr/bin/lipo -verify_arch arm64 Payload/StrawFocus.app/StrawFocus
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleSupportedPlatforms:0' Payload/StrawFocus.app/Info.plist | grep -x iPhoneOS
+          ditto -c -k --keepParent Payload StrawFocus.ipa
+          unzip -t StrawFocus.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: StrawFocus-iOS-Simulator
-          path: build/Build/Products/Release-iphonesimulator/StrawFocus.app
+          name: StrawFocus-unsigned-IPA
+          path: StrawFocus.ipa
           if-no-files-found: error
   release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -29,13 +38,63 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - name: Publish v0.1.0 source prerelease
+      - uses: actions/download-artifact@v4
+        with:
+          name: StrawFocus-unsigned-IPA
+      - name: Publish device IPA prerelease
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          git archive --format=zip --prefix=StrawFocus/ HEAD > StrawFocus-v0.1.0.zip
           if gh release view v0.1.0 >/dev/null 2>&1; then
-            echo "Version already published"
+            gh release upload v0.1.0 StrawFocus.ipa --clobber
           else
-            git archive --format=zip --prefix=StrawFocus/ HEAD > StrawFocus-v0.1.0.zip
-            gh release create v0.1.0 StrawFocus-v0.1.0.zip --target "$GITHUB_SHA" --title "StrawFocus v0.1.0" --notes "Initial source prerelease. Core tests and simulator build passed. Physical iPhone and Shortcut integration not yet validated; no signed IPA." --prerelease
+            gh release create v0.1.0 StrawFocus.ipa StrawFocus-v0.1.0.zip --target "$GITHUB_SHA" --title "StrawFocus v0.1.0" --notes "Unsigned arm64 device IPA for SideStore signing. Core tests and simulator/device builds passed. Physical iPhone and Shortcut integration not yet validated." --prerelease
+          fi
+          gh release view v0.1.0 --json assets --jq '.assets[] | select(.name=="StrawFocus.ipa") | .url' | grep -q '^https://'
+      - uses: actions/checkout@v4
+        with:
+          ref: sidestore
+          path: feed
+      - name: Update SideStore feed from actual IPA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view v0.1.0 --json publishedAt,assets > release.json
+          python3 - <<'PY'
+          import datetime, json, pathlib, plistlib, struct, zlib, zipfile
+          ipa = pathlib.Path("StrawFocus.ipa")
+          with zipfile.ZipFile(ipa) as z:
+              info = plistlib.loads(z.read("Payload/StrawFocus.app/Info.plist"))
+          assert info["CFBundleSupportedPlatforms"] == ["iPhoneOS"]
+          assert info["CFBundleShortVersionString"] == "0.1.0"
+          release = json.loads(pathlib.Path("release.json").read_text())
+          asset = next(a for a in release["assets"] if a["name"] == "StrawFocus.ipa")
+          assert asset["size"] == ipa.stat().st_size
+          date = release["publishedAt"][:10]
+          url = "https://github.com/xuczxc100/StrawFocus/releases/download/v0.1.0/StrawFocus.ipa"
+          root = "https://raw.githubusercontent.com/xuczxc100/StrawFocus/sidestore/"
+          # Simple PNG catalog icon, not an embedded iOS app icon.
+          n = 256
+          rows = bytearray()
+          for y in range(n):
+              rows.append(0)
+              for x in range(n):
+                  r = ((x-128)**2 + (y-128)**2)**0.5
+                  rows.extend((137,173,255) if 70 < r < 83 else (37,51,82) if r < 70 else (19,25,40))
+          def chunk(t, d):
+              return struct.pack(">I",len(d))+t+d+struct.pack(">I",zlib.crc32(t+d)&0xffffffff)
+          pathlib.Path("feed/icon.png").write_bytes(b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",n,n,8,2,0,0,0))+chunk(b"IDAT",zlib.compress(rows))+chunk(b"IEND",b""))
+          version = {"version":info["CFBundleShortVersionString"],"date":date,"downloadURL":url,"size":ipa.stat().st_size,"minOSVersion":info["MinimumOSVersion"],"localizedDescription":"Initial preview. System Focus switching requires configured Apple Shortcuts."}
+          app = {"name":"StrawFocus","bundleIdentifier":info["CFBundleIdentifier"],"developerName":"StrawCoding","subtitle":"智慧專注模式排程","localizedDescription":"管理專注模式排程、優先權、手動覆寫與預設備援。需搭配 Apple 捷徑。","iconURL":root+"icon.png","tintColor":"89ADFF","versions":[version],"version":version["version"],"versionDate":date,"downloadURL":url,"size":version["size"]}
+          source = {"name":"StrawFocus","identifier":"com.strawcoding.strawfocus.source","sourceURL":root+"source.json","apps":[app],"news":[]}
+          pathlib.Path("feed/source.json").write_text(json.dumps(source,ensure_ascii=False,indent=2)+"\n")
+          PY
+          cd feed
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add source.json icon.png
+          if ! git diff --cached --quiet; then
+            git commit -m "Update SideStore feed for v0.1.0"
+            git push origin HEAD:sidestore
           fi
