@@ -16,6 +16,8 @@ struct Dashboard: View {
     @State private var filterReadFailed = false
     @AppStorage("StrawFocus.bridgeShortcut") private var bridgeShortcut = "StrawFocus Bridge"
     @State private var foregroundTarget: String?
+    @AppStorage("StrawFocus.bridgeSetupOffered.v1") private var setupOffered = false
+    @State private var showingBridgeInstaller = false
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     private var modes: [String] { Array(Set(config.rules.map(\.mode) + ["個人", "勿擾", "睡眠", "學校"])).sorted() }
@@ -81,6 +83,7 @@ struct Dashboard: View {
                         Button("立即重新讀取") { Task { await refreshFilter() } }
                     }
                     Section("單一橋接捷徑") {
+                        Button { showingBridgeInstaller = true } label: { Label("匯入／驗證橋接捷徑", systemImage: "square.and.arrow.down") }
                         TextField("捷徑名稱", text: $bridgeShortcut)
                         Text("建立一個 StrawFocus Bridge：接收捷徑輸入 → 取得目前專注模式名稱（無值傳 __OFF__）→ Handle Focus Bridge Event → 設定目標模式 → 重新取得並 Report Native Focus。__NO_CHANGE__ 不切換。")
                         LabeledContent("App 切換", value: "app · 自動呼叫")
@@ -104,9 +107,16 @@ struct Dashboard: View {
                             Text("覆寫到期須配置對應觸發或於前景執行；亦可讓 Set Focus 使用指定結束時間。")
                         }
                     }
-                    Section("版本") { LabeledContent("StrawFocus", value: "0.4.0"); Text("規則儲存在本機，不需伺服器。") }
+                    Section("版本") { LabeledContent("StrawFocus", value: "0.5.0"); Text("規則儲存在本機，不需伺服器。") }
                 }.navigationTitle("自動化")
             }.tabItem { Label("自動化", systemImage: "bolt") }
+        }.onAppear {
+            if !setupOffered {
+                setupOffered = true
+                if NativeSyncStore.load().lastVerificationAt == nil { showingBridgeInstaller = true }
+            }
+        }.sheet(isPresented: $showingBridgeInstaller) {
+            BridgeInstallerView(shortcutName: $bridgeShortcut)
         }.sheet(item: $editing) { rule in
             RuleEditor(rule: rule) { saved in
                 if let i = config.rules.firstIndex(where: { $0.id == saved.id }) { config.rules[i] = saved } else { config.rules.append(saved) }; persist(); editing = nil
@@ -146,13 +156,7 @@ struct Dashboard: View {
         }
     }
     private func runBridge(_ trigger: BridgeTrigger) {
-        var components = URLComponents(string: "shortcuts://run-shortcut")
-        components?.queryItems = [
-            URLQueryItem(name: "name", value: bridgeShortcut),
-            URLQueryItem(name: "input", value: "text"),
-            URLQueryItem(name: "text", value: trigger.rawValue)
-        ]
-        if let url = components?.url { openURL(url) }
+        if let url = BridgeInstallation.launchURL(name: bridgeShortcut, input: trigger.rawValue) { openURL(url) }
     }
     private func persist() {
         do {
