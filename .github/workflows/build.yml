@@ -21,7 +21,7 @@ jobs:
         run: |
           mkdir -p Payload
           cp -R device-build/Build/Products/Release-iphoneos/StrawFocus.app Payload/
-          /usr/bin/lipo -verify_arch arm64 Payload/StrawFocus.app/StrawFocus
+          /usr/bin/lipo Payload/StrawFocus.app/StrawFocus -verify_arch arm64
           /usr/libexec/PlistBuddy -c 'Print :CFBundleSupportedPlatforms:0' Payload/StrawFocus.app/Info.plist | grep -x iPhoneOS
           ditto -c -k --keepParent Payload StrawFocus.ipa
           unzip -t StrawFocus.ipa
