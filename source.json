@@ -13,6 +13,14 @@
       "tintColor": "89ADFF",
       "versions": [
         {
+          "version": "0.4.0",
+          "date": "2026-12-15",
+          "downloadURL": "https://github.com/xuczxc100/StrawFocus/releases/download/v0.4.0/StrawFocus.ipa",
+          "size": 211498,
+          "minOSVersion": "17.0",
+          "localizedDescription": "Unified app/native/schedule Focus bridge. Manual initial Shortcut and automation setup required."
+        },
+        {
           "version": "0.3.0",
           "date": "2026-12-15",
           "downloadURL": "https://github.com/xuczxc100/StrawFocus/releases/download/v0.3.0/StrawFocus.ipa",
@@ -37,10 +45,10 @@
           "localizedDescription": "Initial preview. System Focus switching requires configured Apple Shortcuts."
         }
       ],
-      "version": "0.3.0",
+      "version": "0.4.0",
       "versionDate": "2026-12-15",
-      "downloadURL": "https://github.com/xuczxc100/StrawFocus/releases/download/v0.3.0/StrawFocus.ipa",
-      "size": 187571
+      "downloadURL": "https://github.com/xuczxc100/StrawFocus/releases/download/v0.4.0/StrawFocus.ipa",
+      "size": 211498
     }
   ],
   "news": []
