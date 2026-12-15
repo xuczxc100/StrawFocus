@@ -2,6 +2,30 @@
   "name": "StrawFocus",
   "identifier": "com.strawcoding.strawfocus.source",
   "sourceURL": "https://raw.githubusercontent.com/xuczxc100/StrawFocus/sidestore/source.json",
-  "apps": [],
+  "apps": [
+    {
+      "name": "StrawFocus",
+      "bundleIdentifier": "com.strawcoding.strawfocus",
+      "developerName": "StrawCoding",
+      "subtitle": "智慧專注模式排程",
+      "localizedDescription": "管理專注模式排程、優先權、手動覆寫與預設備援。需搭配 Apple 捷徑。",
+      "iconURL": "https://raw.githubusercontent.com/xuczxc100/StrawFocus/sidestore/icon.png",
+      "tintColor": "89ADFF",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "date": "2026-12-15",
+          "downloadURL": "https://github.com/xuczxc100/StrawFocus/releases/download/v0.1.0/StrawFocus.ipa",
+          "size": 129143,
+          "minOSVersion": "17.0",
+          "localizedDescription": "Initial preview. System Focus switching requires configured Apple Shortcuts."
+        }
+      ],
+      "version": "0.1.0",
+      "versionDate": "2026-12-15",
+      "downloadURL": "https://github.com/xuczxc100/StrawFocus/releases/download/v0.1.0/StrawFocus.ipa",
+      "size": 129143
+    }
+  ],
   "news": []
 }
