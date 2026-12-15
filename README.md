@@ -1,4 +1,4 @@
-# StrawFocus v0.3.0
+# StrawFocus v0.4.0
 
 iOS 17+ 專注模式排程規則管理器。SwiftUI、Swift 6、App Intents。
 
@@ -17,29 +17,20 @@ macOS + Xcode 16+：
 
 在 Xcode 設定 Signing Team 和 Bundle ID 後，以真機或 simulator 建置。
 
-## 原生狀態同步
+## 單一橋接捷徑（v0.4.0）
 
-先在 iOS 設定建立實際專注模式，名稱須與規則一致。所有狀態來自捷徑回報，而非猜測。
+建立名為 StrawFocus Bridge 的捷徑（名稱可於 App 自動化分頁調整）。舊 v0.2/v0.3 的 Sync/Apply 個人自動化請停用，避免重複觸發。
 
-### 捷徑一：StrawFocus Sync（只讀）
-1. 取得目前專注模式（Get Current Focus）。
-2. 若有值，取得該專注模式的「名稱」，傳給 Report Native Focus；若沒有值，傳文字 __OFF__。不要把錯誤當成關閉。
-3. 為每個需要追蹤的模式建立「開啟時」與「關閉時」個人自動化，執行此捷徑，選擇立即執行。若切換有短暫中間狀態，加入短暫等待再重新取得目前模式。這個捷徑不切換模式。
+1. 接收「捷徑輸入」文字：app / native / schedule / observe。手動執行時若沒有輸入，預設 observe。native 事件先等待約兩秒，讓 iOS 完成模式交接。
+2. 取得目前專注模式，若有值讀取名稱，若無值才傳 __OFF__；取得失敗時停止，不當作關閉。
+3. 執行 StrawFocus 的 Handle Focus Bridge Event，傳入觸發來源與實際名稱。
+4. __NO_CHANGE__ 不執行 Set Focus；__OFF__ 關閉目前模式；其他名稱以 If 對應至已配置的系統專注模式並開啟。若未匹配名稱，停止並顯示錯誤，勿猜測。
+5. 重新取得實際模式並執行 Report Native Focus，確認切換結果。
 
-### 捷徑二：StrawFocus Apply（執行）
-1. 取得目前專注模式名稱（無值傳 __OFF__）。
-2. 傳入 Reconcile Focus。結果 __NO_CHANGE__ 則不操作；__OFF__ 則關閉目前模式；其他結果以 If 分支對應到系統「設定專注模式」的具體模式，開啟直到關閉或指定期限。
-3. 無論是否操作，都重新取得目前專注模式，傳給 Report Native Focus。
-4. 在規則邊界建立時間個人自動化執行 Apply。手動覆寫到期也需觸發（例如指定時間或原生 Focus 到期後的獨立適當觸發），App 不能保證背景準時執行。
-5. App 的同步／套用按鈕會以 URL scheme 啟動同名捷徑，可在自動化分頁修改名稱。
+### 三種事件
+- app：App 切換、恢復自動或套用按鈕以 shortcuts://run-shortcut 傳入 app，不需額外觸發器。
+- native：每個原生模式建立開啟與關閉個人自動化：文字 native → 執行捷徑 StrawFocus Bridge（將文字作為輸入），立即執行。原生開啟尊重手動選擇；原生關閉且沒有正在執行的切換時恢復目前有效排程或預設模式。使用者若希望維持關閉，須停用對應規則與預設備援。30 秒 pending / 5 秒確認保護可降低回授；無法保證 iOS 事件順序。
+- schedule：依 App 顯示的時間與星期建立時間自動化：文字 schedule → 執行橋接，立即執行。排程事件重算優先權；App 明確設定的有期限覆寫在到期前優先。App 持續在前景時也會在目標變化後呼叫 schedule；背景需時間自動化。覆寫的任意到期時間需另設觸發，或於 Set Focus 使用對應結束時間。
+- observe：只讀同步，不切換。
 
-避免把所有模式開關事件綁定 Apply，否則可能將手動切換立即覆蓋並造成回授。原生手動狀態會由 Sync 記錄，下一次明確排程事件才套用 StrawFocus 決策。重複套用有 30 秒請求抑制；沒有回報不代表成功。超過五分鐘的最後回報顯示可能過期。模式名稱 __OFF__、__NO_CHANGE__ 為保留值。
-
-## 限制
-沒有 Apple 公開 API 可直接列出、修改或切換所有原生 Focus 與排程；不能自動建立個人自動化。首次需手動設定兩個捷徑與觸發器。同步是事件驅動的最後回報，不是連續即時監聽；iOS 可能延遲或不執行自動化。尚未真機驗證。IPA 為未簽名裝置版，需 SideStore 簽名。
-
-## v0.3.0 原生整合
-- 安裝即註冊 Calculate Focus 與 Read Focus Filter App Shortcuts，另提供 Report / Reconcile 動作。這些是 App Shortcuts，不是自動建立完整系統捷徑或個人自動化。
-- 到設定 → 專注模式 → 選擇模式 → 專注模式過濾條件，加入 StrawFocus 並填寫名稱。每個模式配置一次。App 前景每五秒讀取 SetFocusFilterIntent.current，並在回前景及收到過濾器事件時更新。
-- 過濾器標籤獨立於捷徑回報的原生名稱。空值表示無有效配置，不能推斷所有 Focus 已關閉；不會據此自動切換。
-- 未加入需要 App Group 簽名的背景 App Intents extension；背景仍依靠 v0.2 的個人自動化回報，不能保證常駐、毫秒級同步或自動同步系統排程。SideStore 真機驗證仍需進行。
+Focus Filter 仍可選配；其空標籤不代表原生 Focus 已關閉。App Shortcuts 自動註冊動作，不會自動建立完整橋接捷徑或個人自動化。此限制來自公開 iOS API；修改排程需同步調整 iOS 觸發器。尚未完成真機端到端驗證；IPA 為未簽名裝置版，需 SideStore 簽名。
