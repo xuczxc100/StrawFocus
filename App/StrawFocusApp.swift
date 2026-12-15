@@ -11,6 +11,9 @@ struct Dashboard: View {
     @State private var error: String?
     @State private var selectedMode = "勿擾"
     @State private var duration = 60
+    @AppStorage("StrawFocus.syncShortcut") private var syncShortcut = "StrawFocus Sync"
+    @AppStorage("StrawFocus.applyShortcut") private var applyShortcut = "StrawFocus Apply"
+    @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     private var modes: [String] { Array(Set(config.rules.map(\.mode) + ["個人", "勿擾", "睡眠", "學校"])).sorted() }
     var body: some View {
@@ -18,21 +21,27 @@ struct Dashboard: View {
             NavigationStack {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
-                        TimelineView(.periodic(from: .now, by: 30)) { context in
+                        TimelineView(.periodic(from: .now, by: 3)) { context in
                             let decision = FocusEngine.resolve(config, at: context.date)
                             VStack(spacing: 14) {
-                                Text("建議專注模式").font(.subheadline).foregroundStyle(.secondary)
+                                NativeStatusCard(state: NativeSyncStore.load(), desired: decision.mode, now: context.date)
+                                Divider()
+                                Text("排程目標").font(.subheadline).foregroundStyle(.secondary)
                                 Image(systemName: "moon.circle.fill").font(.system(size: 76)).foregroundStyle(.blue)
                                 Text(decision.mode ?? "關閉").font(.largeTitle.bold())
                                 Text(decision.source == "manual" ? "手動覆寫" : decision.source == "schedule" ? "排程接管" : decision.source == "off" ? "未啟用" : "預設備援").font(.subheadline).foregroundStyle(.secondary)
-                                Text("此為計算結果，非系統目前狀態").font(.caption).foregroundStyle(.secondary)
+                                Text("排程目標不代表系統已切換").font(.caption).foregroundStyle(.secondary)
                             }.frame(maxWidth: .infinity).padding(26).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 28))
+                        }
+                        HStack {
+                            Button { runShortcut(syncShortcut) } label: { Label("同步原生狀態", systemImage: "arrow.clockwise") }.buttonStyle(.bordered)
+                            Button { runShortcut(applyShortcut) } label: { Label("套用排程", systemImage: "arrow.triangle.2.circlepath") }.buttonStyle(.borderedProminent)
                         }
                         Text("快速覆寫").font(.title3.bold())
                         Picker("模式", selection: $selectedMode) { ForEach(modes, id: \.self) { Text($0).tag($0) } }.pickerStyle(.menu)
                         Picker("有效期間", selection: $duration) { Text("15 分鐘").tag(15); Text("1 小時").tag(60); Text("2 小時").tag(120) }.pickerStyle(.segmented)
-                        Button { config.override = Override(mode: selectedMode, until: .now.addingTimeInterval(Double(duration * 60))); persist() } label: { Label("啟用手動覆寫", systemImage: "bolt.fill").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent)
-                        Button("恢復自動排程") { config.override = nil; persist() }.buttonStyle(.bordered)
+                        Button { config.override = Override(mode: selectedMode, until: .now.addingTimeInterval(Double(duration * 60))); persist(); runShortcut(applyShortcut) } label: { Label("啟用手動覆寫", systemImage: "bolt.fill").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent)
+                        Button("恢復自動排程") { config.override = nil; persist(); runShortcut(applyShortcut) }.buttonStyle(.bordered)
                         Text("系統切換需由捷徑的「設定專注模式」動作執行。").font(.footnote).foregroundStyle(.secondary)
                     }.padding()
                 }.navigationTitle("StrawFocus")
@@ -55,13 +64,14 @@ struct Dashboard: View {
             NavigationStack {
                 List {
                     Section("Apple 捷徑") {
-                        Text("1. 建立個人自動化：08:00、20:00 或其他規則邊界。")
-                        Text("2. 新增 StrawFocus 的 Calculate Focus 動作。")
-                        Text("3. 依回傳模式名稱分支，使用系統的「設定專注模式」動作。")
-                        Text("4. 設為立即執行。若使用專注關閉事件，請避免雙向觸發循環。")
+                        TextField("同步捷徑名稱", text: $syncShortcut)
+                        TextField("套用捷徑名稱", text: $applyShortcut)
+                        Text("同步：取得目前專注模式 → Report Native Focus。沒有模式時傳 __OFF__。")
+                        Text("套用：取得目前專注模式 → Reconcile Focus → 依回傳值設定模式；__NO_CHANGE__ 不操作。重新取得並回報實際狀態。")
+                        Text("各模式啟用／關閉事件只執行同步捷徑；時間排程執行套用捷徑，避免回授循環。")
                         if let url = URL(string: "shortcuts://") { Link("開啟捷徑", destination: url) }
                     }
-                    Section("版本") { LabeledContent("StrawFocus", value: "0.1.0"); Text("規則儲存在本機，不需伺服器。") }
+                    Section("版本") { LabeledContent("StrawFocus", value: "0.2.0"); Text("規則儲存在本機，不需伺服器。") }
                 }.navigationTitle("自動化")
             }.tabItem { Label("自動化", systemImage: "bolt") }
         }.sheet(item: $editing) { rule in
@@ -70,6 +80,11 @@ struct Dashboard: View {
             }
         }.onChange(of: scenePhase) { _, phase in if phase == .active { config = ConfigStore.load() } }
         .alert("儲存失敗", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("確定") { error = nil } } message: { Text(error ?? "") }
+    }
+    private func runShortcut(_ name: String) {
+        var components = URLComponents(string: "shortcuts://run-shortcut")
+        components?.queryItems = [URLQueryItem(name: "name", value: name)]
+        if let url = components?.url { openURL(url) }
     }
     private func persist() { do { try ConfigStore.save(config) } catch { self.error = error.localizedDescription } }
     private func clock(_ m: Int) -> String { String(format: "%02d:%02d", m / 60, m % 60) }
@@ -94,11 +109,39 @@ struct RuleEditor: View {
                 }
             }.navigationTitle("編輯排程").toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("儲存") { save(rule) }.disabled(rule.mode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || rule.days.isEmpty) }
+                ToolbarItem(placement: .confirmationAction) { Button("儲存") { save(rule) }.disabled(!FocusWire.validName(rule.mode) || rule.days.isEmpty) }
             }
         }
     }
     private func timeBinding(_ key: WritableKeyPath<Rule, Int>) -> Binding<Date> {
         Binding(get: { let m = rule[keyPath: key]; return Calendar.current.date(bySettingHour: m / 60, minute: m % 60, second: 0, of: .now) ?? .now }, set: { date in let c = Calendar.current.dateComponents([.hour,.minute], from: date); rule[keyPath: key] = (c.hour ?? 0) * 60 + (c.minute ?? 0) })
+    }
+}
+
+struct NativeStatusCard: View {
+    let state: SyncState
+    let desired: String?
+    let now: Date
+    var body: some View {
+        VStack(spacing: 8) {
+            Text("iOS 原生專注模式（最後回報）").font(.subheadline).foregroundStyle(.secondary)
+            if let observation = state.observation {
+                Text(observation.mode ?? "關閉").font(.title.bold())
+                Text(observation.observedAt.formatted(date: .abbreviated, time: .standard)).font(.caption).foregroundStyle(.secondary)
+                if observation.isStale(at: now) {
+                    Label("狀態可能已過期，請重新同步", systemImage: "clock.badge.exclamationmark").foregroundStyle(.orange).font(.caption)
+                } else if observation.mode == desired {
+                    Label("最後回報與排程一致", systemImage: "checkmark.circle").foregroundStyle(.green).font(.caption)
+                } else {
+                    Label("最後回報與排程不同", systemImage: "exclamationmark.circle").foregroundStyle(.orange).font(.caption)
+                }
+            } else {
+                Text("尚未同步").font(.title2.bold())
+                Text("請先設定並執行同步捷徑").font(.caption).foregroundStyle(.secondary)
+            }
+            if let pending = state.pending {
+                Text(now.timeIntervalSince(pending.requestedAt) >= 30 ? "未確認切換：請檢查捷徑後重試" : "等待系統回報切換結果").font(.caption).foregroundStyle(.orange)
+            }
+        }.frame(maxWidth: .infinity)
     }
 }

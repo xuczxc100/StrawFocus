@@ -1,3 +1,10 @@
+# 0.2.0
+
+- Native Focus observation and last-sync timestamp.
+- Report-only and reconcile App Intents; duplicate suppression and confirmation.
+- Configurable Shortcuts launch buttons and setup instructions.
+- Preserve previous SideStore version history.
+
 # 0.1.0
 
 - Initial native SwiftUI schedule manager.
