@@ -1,3 +1,10 @@
+# 0.7.0
+
+- Native Hybrid: default Do Not Disturb fallback, strict close-to-base policy with optional scheduled-mode restoration.
+- Preserve existing settings and provide a one-tap base preset.
+- Persist fallback hold and distinguish schedule/app events from native events.
+- Add regression tests for hierarchical transitions and legacy decoding.
+
 # 0.6.0
 
 - Generate and bundle default bridge workflow template; attempt Apple signing during build.

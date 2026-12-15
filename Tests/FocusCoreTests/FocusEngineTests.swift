@@ -6,9 +6,9 @@ final class FocusEngineTests: XCTestCase {
     private func date(_ hour: Int, _ minute: Int = 0, day: Int = 14) -> Date { calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))! }
     func testBoundaries() {
         let c = Configuration()
-        XCTAssertEqual(FocusEngine.resolve(c, at: date(7,59), calendar: calendar).mode, "個人")
+        XCTAssertEqual(FocusEngine.resolve(c, at: date(7,59), calendar: calendar).mode, "勿擾")
         XCTAssertEqual(FocusEngine.resolve(c, at: date(8), calendar: calendar).mode, "學校")
-        XCTAssertEqual(FocusEngine.resolve(c, at: date(20), calendar: calendar).mode, "個人")
+        XCTAssertEqual(FocusEngine.resolve(c, at: date(20), calendar: calendar).mode, "勿擾")
         XCTAssertEqual(FocusEngine.nextChange(c, after: date(7,59), calendar: calendar), date(8))
     }
     func testOverrideExpires() {

@@ -46,6 +46,12 @@ public struct SyncState: Codable, Equatable, Sendable {
     public var lastEventAt: Date?
     public var lastVerificationToken: String?
     public var lastVerificationAt: Date?
+    // A user closed the upper Focus. Remain at the base until a schedule/app event.
+    public var fallbackHold: Bool?
+    public func effectiveDecision(_ config: Configuration, at now: Date = .now) -> Decision {
+        if fallbackHold == true { return Decision(mode: config.fallback, source: "fallback") }
+        return FocusEngine.resolve(config, at: now)
+    }
     public init() {}
     public mutating func report(_ mode: String?, at now: Date) {
         if let previous = observation, previous.observedAt > now { return }
@@ -57,7 +63,7 @@ public struct SyncState: Codable, Equatable, Sendable {
     }
     // Native ON is an external choice; native OFF can restore the active schedule.
     // Never write in response to a transition while our own request is outstanding.
-    public mutating func handle(_ trigger: BridgeTrigger, actual: String?, desired: String?, at now: Date) -> String {
+    public mutating func handle(_ trigger: BridgeTrigger, actual: String?, desired: String?, at now: Date, fallbackOnClose: Bool = false, fallback: String? = nil) -> String {
         if let event = lastEventAt, event > now { return FocusWire.noChange }
         lastTrigger = trigger
         lastEventAt = now
@@ -70,8 +76,10 @@ public struct SyncState: Codable, Equatable, Sendable {
             let justConfirmed = lastConfirmedAt.map { now.timeIntervalSince($0) >= 0 && now.timeIntervalSince($0) < 5 } ?? false
             report(actual, at: now)
             guard actual == nil, !wasPending, !justConfirmed else { return FocusWire.noChange }
-            return reconcile(actual: actual, desired: desired, at: now)
+            if fallbackOnClose { fallbackHold = true }
+            return reconcile(actual: actual, desired: fallbackOnClose ? fallback : desired, at: now)
         case .app, .schedule:
+            fallbackHold = false
             // A genuinely new explicit target supersedes an outstanding request.
             if let request = pending, request.mode != desired { pending = nil }
             return reconcile(actual: actual, desired: desired, at: now)
@@ -116,13 +124,19 @@ public actor NativeSyncBridge {
     public func handle(_ trigger: BridgeTrigger, value: String, now: Date = .now) throws -> String {
         var state = NativeSyncStore.load()
         let actual = try FocusWire.decode(value)
-        let desired = FocusEngine.resolve(ConfigStore.load(), at: now).mode
-        let result = state.handle(trigger, actual: actual, desired: desired, at: now)
+        var config = ConfigStore.load()
+        let desired = FocusEngine.resolve(config, at: now).mode
+        let result = state.handle(trigger, actual: actual, desired: desired, at: now, fallbackOnClose: config.restoreScheduleOnClose != true, fallback: config.fallback)
+        if trigger == .native, actual == nil, state.fallbackHold == true, result != FocusWire.noChange, config.override != nil {
+            config.override = nil
+            try ConfigStore.save(config)
+        }
         try NativeSyncStore.save(state)
         return result
     }
     public func reconcile(_ value: String, now: Date = .now) throws -> String {
         var state = NativeSyncStore.load()
+        state.fallbackHold = false
         let result = state.reconcile(actual: try FocusWire.decode(value), desired: FocusEngine.resolve(ConfigStore.load(), at: now).mode, at: now)
         try NativeSyncStore.save(state)
         return result

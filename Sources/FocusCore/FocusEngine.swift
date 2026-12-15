@@ -28,7 +28,9 @@ public struct Configuration: Codable, Equatable, Sendable {
     public var rules: [Rule]
     public var fallback: String?
     public var override: Override?
-    public init(rules: [Rule] = [Rule(mode: "學校", start: 480, end: 1200)], fallback: String? = "個人", override: Override? = nil) { self.rules = rules; self.fallback = fallback; self.override = override }
+    // Optional for decoding pre-v0.7 configurations; nil uses strict fallback.
+    public var restoreScheduleOnClose: Bool?
+    public init(rules: [Rule] = [Rule(mode: "學校", start: 480, end: 1200)], fallback: String? = "勿擾", override: Override? = nil, restoreScheduleOnClose: Bool = false) { self.rules = rules; self.fallback = fallback; self.override = override; self.restoreScheduleOnClose = restoreScheduleOnClose }
 }
 public struct Decision: Equatable, Sendable {
     public var mode: String?
