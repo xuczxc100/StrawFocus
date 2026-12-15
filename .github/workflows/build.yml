@@ -1,0 +1,41 @@
+name: Build and test
+on:
+  push:
+    branches: [main, 'release/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test
+      - run: brew install xcodegen
+      - run: xcodegen generate
+      - run: xcodebuild -project StrawFocus.xcodeproj -scheme StrawFocus -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO -derivedDataPath build build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StrawFocus-iOS-Simulator
+          path: build/Build/Products/Release-iphonesimulator/StrawFocus.app
+          if-no-files-found: error
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish v0.1.0 source prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v0.1.0 >/dev/null 2>&1; then
+            echo "Version already published"
+          else
+            git archive --format=zip --prefix=StrawFocus/ HEAD > StrawFocus-v0.1.0.zip
+            gh release create v0.1.0 StrawFocus-v0.1.0.zip --target "$GITHUB_SHA" --title "StrawFocus v0.1.0" --notes "Initial source prerelease. Core tests and simulator build passed. Physical iPhone and Shortcut integration not yet validated; no signed IPA." --prerelease
+          fi
