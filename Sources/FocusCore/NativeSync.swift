@@ -44,6 +44,8 @@ public struct SyncState: Codable, Equatable, Sendable {
     public var lastConfirmedAt: Date?
     public var lastTrigger: BridgeTrigger?
     public var lastEventAt: Date?
+    public var lastVerificationToken: String?
+    public var lastVerificationAt: Date?
     public init() {}
     public mutating func report(_ mode: String?, at now: Date) {
         if let previous = observation, previous.observedAt > now { return }
@@ -101,6 +103,15 @@ public actor NativeSyncBridge {
         var state = NativeSyncStore.load()
         state.report(try FocusWire.decode(value), at: now)
         try NativeSyncStore.save(state)
+    }
+    public func verify(_ token: String, value: String, now: Date = .now) throws -> String {
+        var state = NativeSyncStore.load()
+        let actual = try FocusWire.decode(value)
+        _ = state.handle(.observe, actual: actual, desired: nil, at: now)
+        state.lastVerificationToken = token
+        state.lastVerificationAt = now
+        try NativeSyncStore.save(state)
+        return FocusWire.noChange
     }
     public func handle(_ trigger: BridgeTrigger, value: String, now: Date = .now) throws -> String {
         var state = NativeSyncStore.load()

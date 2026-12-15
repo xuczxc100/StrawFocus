@@ -1,3 +1,9 @@
+# 0.5.0
+
+- First-launch bridge installer and one-tap Apple iCloud import when a published link is available.
+- User-provided Apple share link and strict URL validation.
+- Nonce-based read-only bridge verification. No silent automation installation; signed shared bridge pending.
+
 # 0.4.0
 
 - Unified bridge event routing for app, native and schedule triggers, plus read-only observe.

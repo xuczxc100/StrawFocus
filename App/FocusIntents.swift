@@ -30,11 +30,14 @@ struct ReconcileFocusIntent: AppIntent {
 }
 struct HandleFocusBridgeIntent: AppIntent {
     static let title: LocalizedStringResource = "Handle Focus Bridge Event"
-    static let description = IntentDescription("Pass trigger app, native, schedule or observe and the actual Focus name (__OFF__ if none). Returns target name, __OFF__, or __NO_CHANGE__. Apply only a real target, then report the actual state.")
+    static let description = IntentDescription("Pass trigger app, native, schedule, observe, or verification input from the app and the actual Focus name (__OFF__ if none). Returns target name, __OFF__, or __NO_CHANGE__. Apply only a real target, then report the actual state.")
     static let openAppWhenRun = false
     @Parameter(title: "Trigger") var trigger: String
     @Parameter(title: "Actual Focus Name") var mode: String
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
+        if let token = BridgeInstallation.verificationToken(trigger) {
+            return .result(value: try await NativeSyncBridge.shared.verify(token, value: mode))
+        }
         guard let event = BridgeTrigger(rawValue: trigger.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) else { throw SyncError.invalidTrigger }
         return .result(value: try await NativeSyncBridge.shared.handle(event, value: mode))
     }

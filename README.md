@@ -1,4 +1,4 @@
-# StrawFocus v0.4.0
+# StrawFocus v0.5.0
 
 iOS 17+ 專注模式排程規則管理器。SwiftUI、Swift 6、App Intents。
 
@@ -34,3 +34,8 @@ macOS + Xcode 16+：
 - observe：只讀同步，不切換。
 
 Focus Filter 仍可選配；其空標籤不代表原生 Focus 已關閉。App Shortcuts 自動註冊動作，不會自動建立完整橋接捷徑或個人自動化。此限制來自公開 iOS API；修改排程需同步調整 iOS 觸發器。尚未完成真機端到端驗證；IPA 為未簽名裝置版，需 SideStore 簽名。
+
+## v0.5.0 匯入與驗證
+首次開啟提供橋接安裝畫面，從 sidestore 分支的 bridge-install.json 取得經 Apple 分享的 iCloud 捷徑網址。若未發布有效連結，按鈕停用並可貼上自己的 Apple 共享連結。匯入需要使用者確認，不會靜默建立個人自動化。驗證傳入 verify:<UUID>，橋接必須將捷徑輸入原樣傳到 Handle Focus Bridge Event（不要限制為四種固定值）；此路徑只讀取狀態並回報 token，不改變 Focus。僅在收到同一 token 後顯示讀取驗證成功。
+
+發布者須先在實機完成橋接（上述步驟）、在捷徑 App 分享成 iCloud 連結，測試匯入及全部三種觸發，再更新 sidestore/bridge-install.json 的 iCloudURL。不要使用未經確認的第三方捷徑、捏造連結或未簽署的 plist。Apple 分享與使用者確認是必要條件。v0.5.0 程式碼不包含 Apple 簽署的完整橋接捷徑；目錄初始 iCloudURL 為 null。若 SideStore 重新簽署造成 App Intent 無法識別，需在該裝置重新設定動作並驗證。
