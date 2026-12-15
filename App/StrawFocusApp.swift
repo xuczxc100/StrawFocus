@@ -11,6 +11,9 @@ struct Dashboard: View {
     @State private var error: String?
     @State private var selectedMode = "勿擾"
     @State private var duration = 60
+    @State private var liveFilterLabel: String?
+    @State private var filterCheckedAt: Date?
+    @State private var filterReadFailed = false
     @AppStorage("StrawFocus.syncShortcut") private var syncShortcut = "StrawFocus Sync"
     @AppStorage("StrawFocus.applyShortcut") private var applyShortcut = "StrawFocus Apply"
     @Environment(\.openURL) private var openURL
@@ -25,6 +28,15 @@ struct Dashboard: View {
                             let decision = FocusEngine.resolve(config, at: context.date)
                             VStack(spacing: 14) {
                                 NativeStatusCard(state: NativeSyncStore.load(), desired: decision.mode, now: context.date)
+                                Divider()
+                                VStack(spacing: 5) {
+                                    Text("原生 Focus Filter（前景自動更新）").font(.subheadline)
+                                    Text(liveFilterLabel ?? (filterReadFailed ? "無法讀取" : "未配置或無有效過濾器")).font(.headline)
+                                    if let time = filterCheckedAt {
+                                        Text(time.formatted(date: .omitted, time: .standard)).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Text("此名稱是系統過濾器內自訂的標籤；沒有標籤不代表專注已關閉。").font(.caption).foregroundStyle(.secondary)
+                                }
                                 Divider()
                                 Text("排程目標").font(.subheadline).foregroundStyle(.secondary)
                                 Image(systemName: "moon.circle.fill").font(.system(size: 76)).foregroundStyle(.blue)
@@ -63,7 +75,15 @@ struct Dashboard: View {
             }.tabItem { Label("排程", systemImage: "calendar") }
             NavigationStack {
                 List {
+                    Section("原生專注過濾器") {
+                        Text("設定 → 專注模式 → 選擇模式 → 專注模式過濾條件 → 加入 StrawFocus，填寫該模式名稱。每個模式設定一次。")
+                        Text("前景每 5 秒讀取系統目前的 StrawFocus 過濾器，回到 App 時立即更新。背景完整狀態仍使用個人自動化。")
+                        Button("立即重新讀取") { Task { await refreshFilter() } }
+                    }
                     Section("Apple 捷徑") {
+                        Text("安裝後 Calculate Focus、Read Focus Filter 會自動出現在 App 捷徑；Report Native Focus、Reconcile Focus 可在捷徑動作列表選取。")
+                        if let create = URL(string: "shortcuts://create-shortcut") { Link("開啟新增捷徑畫面", destination: create) }
+                        Text("iOS 不允許 App 靜默新增或修改完整捷徑與個人自動化。")
                         TextField("同步捷徑名稱", text: $syncShortcut)
                         TextField("套用捷徑名稱", text: $applyShortcut)
                         Text("同步：取得目前專注模式 → Report Native Focus。沒有模式時傳 __OFF__。")
@@ -71,7 +91,7 @@ struct Dashboard: View {
                         Text("各模式啟用／關閉事件只執行同步捷徑；時間排程執行套用捷徑，避免回授循環。")
                         if let url = URL(string: "shortcuts://") { Link("開啟捷徑", destination: url) }
                     }
-                    Section("版本") { LabeledContent("StrawFocus", value: "0.2.0"); Text("規則儲存在本機，不需伺服器。") }
+                    Section("版本") { LabeledContent("StrawFocus", value: "0.3.0"); Text("規則儲存在本機，不需伺服器。") }
                 }.navigationTitle("自動化")
             }.tabItem { Label("自動化", systemImage: "bolt") }
         }.sheet(item: $editing) { rule in
@@ -79,7 +99,32 @@ struct Dashboard: View {
                 if let i = config.rules.firstIndex(where: { $0.id == saved.id }) { config.rules[i] = saved } else { config.rules.append(saved) }; persist(); editing = nil
             }
         }.onChange(of: scenePhase) { _, phase in if phase == .active { config = ConfigStore.load() } }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            while !Task.isCancelled {
+                await refreshFilter()
+                do { try await Task.sleep(for: .seconds(5)) } catch { return }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .strawFocusFilterChanged)) { _ in
+            if scenePhase == .active { Task { await refreshFilter() } }
+        }
         .alert("儲存失敗", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("確定") { error = nil } } message: { Text(error ?? "") }
+    }
+    @MainActor private func refreshFilter() async {
+        do {
+            let current = try await StrawFocusFilter.current
+            guard !Task.isCancelled else { return }
+            let label = current.modeLabel?.trimmingCharacters(in: .whitespacesAndNewlines)
+            liveFilterLabel = label?.isEmpty == false ? label : nil
+            filterReadFailed = false
+            filterCheckedAt = .now
+        } catch {
+            guard !Task.isCancelled else { return }
+            liveFilterLabel = nil
+            filterReadFailed = true
+            filterCheckedAt = nil
+        }
     }
     private func runShortcut(_ name: String) {
         var components = URLComponents(string: "shortcuts://run-shortcut")

@@ -1,4 +1,4 @@
-# StrawFocus v0.2.0
+# StrawFocus v0.3.0
 
 iOS 17+ 專注模式排程規則管理器。SwiftUI、Swift 6、App Intents。
 
@@ -37,3 +37,9 @@ macOS + Xcode 16+：
 
 ## 限制
 沒有 Apple 公開 API 可直接列出、修改或切換所有原生 Focus 與排程；不能自動建立個人自動化。首次需手動設定兩個捷徑與觸發器。同步是事件驅動的最後回報，不是連續即時監聽；iOS 可能延遲或不執行自動化。尚未真機驗證。IPA 為未簽名裝置版，需 SideStore 簽名。
+
+## v0.3.0 原生整合
+- 安裝即註冊 Calculate Focus 與 Read Focus Filter App Shortcuts，另提供 Report / Reconcile 動作。這些是 App Shortcuts，不是自動建立完整系統捷徑或個人自動化。
+- 到設定 → 專注模式 → 選擇模式 → 專注模式過濾條件，加入 StrawFocus 並填寫名稱。每個模式配置一次。App 前景每五秒讀取 SetFocusFilterIntent.current，並在回前景及收到過濾器事件時更新。
+- 過濾器標籤獨立於捷徑回報的原生名稱。空值表示無有效配置，不能推斷所有 Focus 已關閉；不會據此自動切換。
+- 未加入需要 App Group 簽名的背景 App Intents extension；背景仍依靠 v0.2 的個人自動化回報，不能保證常駐、毫秒級同步或自動同步系統排程。SideStore 真機驗證仍需進行。
