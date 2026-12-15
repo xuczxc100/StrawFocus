@@ -3,10 +3,29 @@ import FocusCore
 
 struct CalculateFocusIntent: AppIntent {
     static let title: LocalizedStringResource = "Calculate Focus"
-    static let description = IntentDescription("Return the intended Focus mode name. The shortcut must apply the system Focus action separately.")
+    static let description = IntentDescription("Return the intended Focus mode name. Use Reconcile Focus for duplicate protection and confirmation.")
     static let openAppWhenRun = false
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
-        .result(value: FocusEngine.resolve(ConfigStore.load()).mode ?? "__OFF__")
+        .result(value: FocusWire.encode(FocusEngine.resolve(ConfigStore.load()).mode))
+    }
+}
+struct ReportNativeFocusIntent: AppIntent {
+    static let title: LocalizedStringResource = "Report Native Focus"
+    static let description = IntentDescription("Record the actual Focus from Get Current Focus. Pass its name, or __OFF__ if no Focus is active. Does not switch modes.")
+    static let openAppWhenRun = false
+    @Parameter(title: "Actual Focus Name") var mode: String
+    func perform() async throws -> some IntentResult {
+        try await NativeSyncBridge.shared.report(mode)
+        return .result()
+    }
+}
+struct ReconcileFocusIntent: AppIntent {
+    static let title: LocalizedStringResource = "Reconcile Focus"
+    static let description = IntentDescription("Pass the actual Focus name or __OFF__. Returns the desired name, __OFF__, or __NO_CHANGE__. Apply the result using Set Focus and report the actual state afterwards.")
+    static let openAppWhenRun = false
+    @Parameter(title: "Actual Focus Name") var mode: String
+    func perform() async throws -> some IntentResult & ReturnsValue<String> {
+        .result(value: try await NativeSyncBridge.shared.reconcile(mode))
     }
 }
 struct StrawFocusShortcuts: AppShortcutsProvider {
