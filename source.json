@@ -13,6 +13,14 @@
       "tintColor": "89ADFF",
       "versions": [
         {
+          "version": "0.2.0",
+          "date": "2026-12-15",
+          "downloadURL": "https://github.com/xuczxc100/StrawFocus/releases/download/v0.2.0/StrawFocus.ipa",
+          "size": 167275,
+          "minOSVersion": "17.0",
+          "localizedDescription": "Native Focus reporting, reconciliation and Shortcut bridge. Manual automation setup required."
+        },
+        {
           "version": "0.1.0",
           "date": "2026-12-15",
           "downloadURL": "https://github.com/xuczxc100/StrawFocus/releases/download/v0.1.0/StrawFocus.ipa",
@@ -21,10 +29,10 @@
           "localizedDescription": "Initial preview. System Focus switching requires configured Apple Shortcuts."
         }
       ],
-      "version": "0.1.0",
+      "version": "0.2.0",
       "versionDate": "2026-12-15",
-      "downloadURL": "https://github.com/xuczxc100/StrawFocus/releases/download/v0.1.0/StrawFocus.ipa",
-      "size": 129143
+      "downloadURL": "https://github.com/xuczxc100/StrawFocus/releases/download/v0.2.0/StrawFocus.ipa",
+      "size": 167275
     }
   ],
   "news": []
