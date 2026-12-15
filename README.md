@@ -1,4 +1,4 @@
-# StrawFocus v0.5.0
+# StrawFocus v0.6.0
 
 iOS 17+ 專注模式排程規則管理器。SwiftUI、Swift 6、App Intents。
 
@@ -12,6 +12,7 @@ macOS + Xcode 16+：
 
     brew install xcodegen
     swift test
+    bash scripts/prepare_bridge.sh
     xcodegen generate
     open StrawFocus.xcodeproj
 
@@ -39,3 +40,6 @@ Focus Filter 仍可選配；其空標籤不代表原生 Focus 已關閉。App Sh
 首次開啟提供橋接安裝畫面，從 sidestore 分支的 bridge-install.json 取得經 Apple 分享的 iCloud 捷徑網址。若未發布有效連結，按鈕停用並可貼上自己的 Apple 共享連結。匯入需要使用者確認，不會靜默建立個人自動化。驗證傳入 verify:<UUID>，橋接必須將捷徑輸入原樣傳到 Handle Focus Bridge Event（不要限制為四種固定值）；此路徑只讀取狀態並回報 token，不改變 Focus。僅在收到同一 token 後顯示讀取驗證成功。
 
 發布者須先在實機完成橋接（上述步驟）、在捷徑 App 分享成 iCloud 連結，測試匯入及全部三種觸發，再更新 sidestore/bridge-install.json 的 iCloudURL。不要使用未經確認的第三方捷徑、捏造連結或未簽署的 plist。Apple 分享與使用者確認是必要條件。v0.5.0 程式碼不包含 Apple 簽署的完整橋接捷徑；目錄初始 iCloudURL 為 null。若 SideStore 重新簽署造成 App Intent 無法識別，需在該裝置重新設定動作並驗證。
+
+## v0.6.0 App 內建預設文件
+建置時產生完整的未簽署橋接模板，包含三種事件、只讀驗證、前後原生狀態讀取、目標分支和匯入問題。由 Apple CLI 嘗試簽署，或使用 Shortcuts/StrawFocus Bridge.shortcut 的已簽署匯出檔。CI 驗證模板及 IPA 內的資源；若沒有簽署候選檔，只提供明確標示的未簽署開發模板，不能直接匯入。首次進入安裝引導時，若包含簽署候選檔會自動開啟 iOS 分享介面。使用者仍須確認加入；若分享介面無捷徑選項，可儲存到檔案再開啟。使用者必須確認預設模式綁定（學校為自訂 UUID）、App Intent 識別與三種個人自動化；簽署與真機相容性不是編譯成功即可證明。詳見 Shortcuts/README.md。

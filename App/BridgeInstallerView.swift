@@ -1,5 +1,6 @@
 import SwiftUI
 import FocusCore
+import UIKit
 
 struct BridgeInstallerView: View {
     @Binding var shortcutName: String
@@ -9,6 +10,14 @@ struct BridgeInstallerView: View {
     @State private var loading = false
     @State private var message = ""
     @State private var showHelp = false
+    @State private var shareDefault = false
+    @AppStorage("StrawFocus.defaultFileOffered.v1") private var defaultFileOffered = false
+    private var signedDefault: URL? {
+        Bundle.main.url(forResource: "StrawFocus Bridge", withExtension: "shortcut", subdirectory: "BridgeResources")
+    }
+    private var unsignedDefault: URL? {
+        Bundle.main.url(forResource: "StrawFocus Bridge.unsigned", withExtension: "shortcut", subdirectory: "BridgeResources")
+    }
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -20,7 +29,20 @@ struct BridgeInstallerView: View {
             Form {
                 Section {
                     Label("StrawFocus Bridge", systemImage: "arrow.triangle.2.circlepath").font(.headline)
-                    Text("從 Apple 共享捷徑開啟匯入畫面；你只需確認加入並完成首次權限授權。系統不允許靜默寫入。")
+                    Text("優先使用 App 內建的預設捷徑文件，不需要自行組裝。Apple 仍要求確認匯入與首次權限授權。")
+                    if let signedDefault {
+                        Button { shareDefault = true } label: { Label("加入內建預設捷徑", systemImage: "square.and.arrow.down") }
+                        ShareLink(item: signedDefault) { Label("另存已簽署候選文件", systemImage: "folder") }
+                        Text("在系統分享介面開啟捷徑，或儲存到檔案後點選開啟。匯入時確認各模式的對應選項，再進行橋接驗證。").font(.caption)
+                    } else {
+                        Label("此建置尚未包含 Apple 簽署文件", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                        if let unsignedDefault {
+                            ShareLink(item: unsignedDefault) { Label("匯出內建未簽署模板（開發用途）", systemImage: "doc") }
+                            Text("未簽署模板不能直接加入 iOS，須在 Mac 簽署並確認動作可用。").font(.caption)
+                        }
+                    }
+                    Divider()
+                    Text("Apple iCloud 共享連結（備援）").font(.subheadline)
                     if loading { ProgressView("讀取官方發布來源") }
                     Button("匯入橋接捷徑") {
                         guard let url = candidate else { return }
@@ -74,7 +96,16 @@ struct BridgeInstallerView: View {
             .navigationTitle("橋接安裝")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
-            .task { await loadCatalog() }
+            .sheet(isPresented: $shareDefault) {
+                if let signedDefault { ShortcutFileShare(url: signedDefault) }
+            }
+            .task {
+                if signedDefault != nil && !defaultFileOffered && NativeSyncStore.load().lastVerificationAt == nil {
+                    defaultFileOffered = true
+                    shareDefault = true
+                }
+                await loadCatalog()
+            }
         }
     }
     @MainActor private func loadCatalog() async {
@@ -97,4 +128,12 @@ struct BridgeInstallerView: View {
             message = "無法取得發布來源，可改用已分享的 iCloud 連結。"
         }
     }
+}
+
+private struct ShortcutFileShare: UIViewControllerRepresentable {
+    let url: URL
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: [url], applicationActivities: nil)
+    }
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }

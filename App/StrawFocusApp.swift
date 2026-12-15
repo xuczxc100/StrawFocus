@@ -16,7 +16,7 @@ struct Dashboard: View {
     @State private var filterReadFailed = false
     @AppStorage("StrawFocus.bridgeShortcut") private var bridgeShortcut = "StrawFocus Bridge"
     @State private var foregroundTarget: String?
-    @AppStorage("StrawFocus.bridgeSetupOffered.v1") private var setupOffered = false
+    @AppStorage("StrawFocus.bridgeSetupOffered.v2") private var setupOffered = false
     @State private var showingBridgeInstaller = false
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
@@ -85,7 +85,7 @@ struct Dashboard: View {
                     Section("單一橋接捷徑") {
                         Button { showingBridgeInstaller = true } label: { Label("匯入／驗證橋接捷徑", systemImage: "square.and.arrow.down") }
                         TextField("捷徑名稱", text: $bridgeShortcut)
-                        Text("建立一個 StrawFocus Bridge：接收捷徑輸入 → 取得目前專注模式名稱（無值傳 __OFF__）→ Handle Focus Bridge Event → 設定目標模式 → 重新取得並 Report Native Focus。__NO_CHANGE__ 不切換。")
+                        Text("優先匯入內建 StrawFocus Bridge，若不可用則手動建立：接收捷徑輸入 → 取得目前專注模式名稱（無值傳 __OFF__）→ Handle Focus Bridge Event → 設定目標模式 → 重新取得並 Report Native Focus。__NO_CHANGE__ 不切換。")
                         LabeledContent("App 切換", value: "app · 自動呼叫")
                         LabeledContent("原生模式開啟／關閉", value: "native")
                         LabeledContent("排程時間到", value: "schedule")
@@ -107,7 +107,7 @@ struct Dashboard: View {
                             Text("覆寫到期須配置對應觸發或於前景執行；亦可讓 Set Focus 使用指定結束時間。")
                         }
                     }
-                    Section("版本") { LabeledContent("StrawFocus", value: "0.5.0"); Text("規則儲存在本機，不需伺服器。") }
+                    Section("版本") { LabeledContent("StrawFocus", value: "0.6.0"); Text("規則儲存在本機，不需伺服器。") }
                 }.navigationTitle("自動化")
             }.tabItem { Label("自動化", systemImage: "bolt") }
         }.onAppear {

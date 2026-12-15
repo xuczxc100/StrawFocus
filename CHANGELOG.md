@@ -1,3 +1,9 @@
+# 0.6.0
+
+- Generate and bundle default bridge workflow template; attempt Apple signing during build.
+- Local file handoff and first-launch presentation when a signed candidate exists.
+- Verify packaged resources and clearly separate unsigned drafts from signed candidates.
+
 # 0.5.0
 
 - First-launch bridge installer and one-tap Apple iCloud import when a published link is available.
