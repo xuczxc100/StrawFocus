@@ -9,14 +9,19 @@ targets:
   StrawFocus:
     type: application
     platform: iOS
-    sources: [App]
+    sources:
+      - path: App
+        excludes: [BridgeResources]
+      - path: App/BridgeResources
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: FocusCore
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.strawcoding.strawfocus
-        MARKETING_VERSION: 0.5.0
-        CURRENT_PROJECT_VERSION: 5
+        MARKETING_VERSION: 0.6.0
+        CURRENT_PROJECT_VERSION: 6
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: StrawFocus
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
