@@ -31,5 +31,6 @@ struct ReconcileFocusIntent: AppIntent {
 struct StrawFocusShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: CalculateFocusIntent(), phrases: ["Calculate focus with \(.applicationName)"], shortTitle: "Calculate Focus", systemImageName: "moon.fill")
+        AppShortcut(intent: ReadFocusFilterIntent(), phrases: ["Read focus filter with \(.applicationName)"], shortTitle: "Read Focus Filter", systemImageName: "arrow.clockwise")
     }
 }

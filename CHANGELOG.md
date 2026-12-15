@@ -1,3 +1,9 @@
+# 0.3.0
+
+- Automatic App Shortcut registration for reading the current configured Focus Filter.
+- Native Focus Filter label, foreground refresh and event handling.
+- Guided setup and explicit unconfigured/unknown states.
+
 # 0.2.0
 
 - Native Focus observation and last-sync timestamp.
