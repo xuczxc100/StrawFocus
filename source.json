@@ -13,6 +13,14 @@
       "tintColor": "89ADFF",
       "versions": [
         {
+          "version": "0.6.0",
+          "date": "2026-12-15",
+          "downloadURL": "https://github.com/xuczxc100/StrawFocus/releases/download/v0.6.0/StrawFocus.ipa",
+          "size": 271558,
+          "minOSVersion": "17.0",
+          "localizedDescription": "Bundled default bridge template and local file handoff; Apple-signed candidate only if available."
+        },
+        {
           "version": "0.5.0",
           "date": "2026-12-15",
           "downloadURL": "https://github.com/xuczxc100/StrawFocus/releases/download/v0.5.0/StrawFocus.ipa",
@@ -53,10 +61,10 @@
           "localizedDescription": "Initial preview. System Focus switching requires configured Apple Shortcuts."
         }
       ],
-      "version": "0.5.0",
+      "version": "0.6.0",
       "versionDate": "2026-12-15",
-      "downloadURL": "https://github.com/xuczxc100/StrawFocus/releases/download/v0.5.0/StrawFocus.ipa",
-      "size": 256446
+      "downloadURL": "https://github.com/xuczxc100/StrawFocus/releases/download/v0.6.0/StrawFocus.ipa",
+      "size": 271558
     }
   ],
   "news": []
