@@ -6,7 +6,7 @@ struct CalculateFocusIntent: AppIntent {
     static let description = IntentDescription("Return the intended Focus mode name. Use Reconcile Focus for duplicate protection and confirmation.")
     static let openAppWhenRun = false
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
-        .result(value: FocusWire.encode(FocusEngine.resolve(ConfigStore.load()).mode))
+        .result(value: FocusWire.encode(NativeSyncStore.load().effectiveDecision(ConfigStore.load()).mode))
     }
 }
 struct ReportNativeFocusIntent: AppIntent {

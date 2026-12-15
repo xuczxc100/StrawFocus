@@ -27,7 +27,7 @@ struct Dashboard: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
                         TimelineView(.periodic(from: .now, by: 3)) { context in
-                            let decision = FocusEngine.resolve(config, at: context.date)
+                            let decision = NativeSyncStore.load().effectiveDecision(config, at: context.date)
                             VStack(spacing: 14) {
                                 NativeStatusCard(state: NativeSyncStore.load(), desired: decision.mode, now: context.date)
                                 Divider()
@@ -54,8 +54,8 @@ struct Dashboard: View {
                         Text("快速覆寫").font(.title3.bold())
                         Picker("模式", selection: $selectedMode) { ForEach(modes, id: \.self) { Text($0).tag($0) } }.pickerStyle(.menu)
                         Picker("有效期間", selection: $duration) { Text("15 分鐘").tag(15); Text("1 小時").tag(60); Text("2 小時").tag(120) }.pickerStyle(.segmented)
-                        Button { config.override = Override(mode: selectedMode, until: .now.addingTimeInterval(Double(duration * 60))); persist(); runBridge(.app) } label: { Label("啟用手動覆寫", systemImage: "bolt.fill").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent)
-                        Button("恢復自動排程") { config.override = nil; persist(); runBridge(.app) }.buttonStyle(.bordered)
+                        Button { config.override = Override(mode: selectedMode, until: .now.addingTimeInterval(Double(duration * 60))); if persist() { runBridge(.app) } } label: { Label("啟用手動覆寫", systemImage: "bolt.fill").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent)
+                        Button("恢復自動排程") { config.override = nil; if persist() { runBridge(.app) } }.buttonStyle(.bordered)
                         Text("App、原生模式與時間事件共用同一橋接捷徑。").font(.footnote).foregroundStyle(.secondary)
                     }.padding()
                 }.navigationTitle("StrawFocus")
@@ -70,8 +70,11 @@ struct Dashboard: View {
                         }.onDelete { offsets in config.rules.remove(atOffsets: offsets); persist() }
                     }
                     Section("預設備援") {
-                        Toggle("啟用預設模式", isOn: Binding(get: { config.fallback != nil }, set: { config.fallback = $0 ? "個人" : nil; persist() }))
+                        Toggle("啟用預設模式", isOn: Binding(get: { config.fallback != nil }, set: { config.fallback = $0 ? "勿擾" : nil; persist() }))
                         if config.fallback != nil { TextField("預設模式名稱", text: Binding(get: { config.fallback ?? "" }, set: { config.fallback = $0; persist() })) }
+                        Toggle("關閉上層時恢復有效排程", isOn: Binding(get: { config.restoreScheduleOnClose == true }, set: { config.restoreScheduleOnClose = $0; persist() }))
+                        Text("關閉此選項時，上層模式關閉後回到預設備援，直到下一次排程事件或手動套用。").font(.caption)
+                        Button("套用 24 小時勿擾基底") { config.fallback = "勿擾"; config.restoreScheduleOnClose = false; config.override = nil; if persist() { runBridge(.app) } }
                     }
                 }.navigationTitle("排程").toolbar { Button { editing = Rule(mode: "自訂", start: 480, end: 1200) } label: { Image(systemName: "plus") } }
             }.tabItem { Label("排程", systemImage: "calendar") }
@@ -90,7 +93,7 @@ struct Dashboard: View {
                         LabeledContent("原生模式開啟／關閉", value: "native")
                         LabeledContent("排程時間到", value: "schedule")
                         LabeledContent("只讀同步", value: "observe")
-                        Text("原生開啟尊重手動選擇；關閉時恢復排程或預設模式。原生事件先短暫等待再讀取，避免切換中間狀態。")
+                        Text("原生開啟尊重手動選擇；關閉時依備援政策恢復勿擾或有效排程。原生事件先短暫等待再讀取，避免切換中間狀態。")
                         Text("每個原生模式的開／關事件設定立即執行，輸入 native；每個下列時間設定立即執行，輸入 schedule。")
                         if let create = URL(string: "shortcuts://create-shortcut") { Link("建立橋接捷徑", destination: create) }
                         if let url = URL(string: "shortcuts://") { Link("開啟捷徑", destination: url) }
@@ -107,7 +110,7 @@ struct Dashboard: View {
                             Text("覆寫到期須配置對應觸發或於前景執行；亦可讓 Set Focus 使用指定結束時間。")
                         }
                     }
-                    Section("版本") { LabeledContent("StrawFocus", value: "0.6.0"); Text("規則儲存在本機，不需伺服器。") }
+                    Section("版本") { LabeledContent("StrawFocus", value: "0.7.0"); Text("規則儲存在本機，不需伺服器。") }
                 }.navigationTitle("自動化")
             }.tabItem { Label("自動化", systemImage: "bolt") }
         }.onAppear {
@@ -158,11 +161,12 @@ struct Dashboard: View {
     private func runBridge(_ trigger: BridgeTrigger) {
         if let url = BridgeInstallation.launchURL(name: bridgeShortcut, input: trigger.rawValue) { openURL(url) }
     }
-    private func persist() {
+    @discardableResult private func persist() -> Bool {
         do {
             try ConfigStore.save(config)
             foregroundTarget = FocusWire.encode(FocusEngine.resolve(config).mode)
-        } catch { self.error = error.localizedDescription }
+            return true
+        } catch { self.error = error.localizedDescription; return false }
     }
     private func clock(_ m: Int) -> String { String(format: "%02d:%02d", m / 60, m % 60) }
 }
